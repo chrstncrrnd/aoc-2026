@@ -17,7 +17,6 @@ fi
 
 
 if ! [ -f "$input" ]; then
-  echo "Input unavailable, running without"
   dune exec --profile release "days/$day/$day.exe"
 else
   dune exec --profile release "days/$day/$day.exe" < "$input"
