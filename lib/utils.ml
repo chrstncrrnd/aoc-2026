@@ -1,0 +1,7 @@
+let read_ints =
+  let rec loop accum =
+    match read_int_opt() with
+    | Some n -> loop (n :: accum)
+    | None | exception End_of_file -> List.rev accum
+  in 
+  loop []
