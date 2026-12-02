@@ -17,6 +17,7 @@
 
 (package
  (name aoc-2026)
+ (allow_empty)
  (synopsis "A short synopsis")
  (description "A longer description")
  (depends ocaml)
