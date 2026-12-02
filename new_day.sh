@@ -10,3 +10,4 @@ fi
 day="day$1"
 
 dune init exe "$day" "days/$day"
+dune build
