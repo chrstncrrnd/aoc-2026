@@ -4,7 +4,7 @@ module PQMax = Pqueue.MakeMaxPoly(struct
 end)
 
 
-let part p =
+let part p input =
   let input = Aoc_2026.Utils.read_ints in
   let freq = Hashtbl.create (List.length input) in
 
@@ -37,11 +37,12 @@ let part p =
   List.fold_left ( * ) 1 top_3
 
 let () =
+  let input = Aoc_2026.Utils.read_ints in
   print_string "Part 1 solution: ";
-  print_int (part 1);
+  print_int (part 1 input);
   print_newline();
   print_string "Part 2 solution: ";
-  print_int (part 2);
+  print_int (part 2 input);
   print_newline();
 
 
