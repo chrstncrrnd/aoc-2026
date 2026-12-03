@@ -17,6 +17,7 @@ fi
 
 
 if ! [ -f "$input" ]; then
+  echo "WARNING running without input"
   dune exec --profile release "days/$day/$day.exe"
 else
   dune exec --profile release "days/$day/$day.exe" < "$input"
