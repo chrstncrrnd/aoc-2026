@@ -1,3 +1,4 @@
+(* Reads standard input for a list of new-line seperated ints. *)
 let read_ints =
   let rec loop accum =
     match read_int_opt() with
