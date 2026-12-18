@@ -28,8 +28,13 @@ let min_instructions line =
 let part_one lines =
   List.fold_left (fun acc line -> acc + min_instructions line) 0 lines
 
+let part_two lines = String.concat "" lines |> min_instructions
+
 let () =
   let input = Aoc_2026.Utils.read_stdin_lines () in
-  (*print_string "Part 1 solution: ";*)
+  print_string "Part 1 solution: ";
   part_one input |> print_int;
+  print_newline ();
+  print_string "Part 2 solution: ";
+  part_two input |> print_int;
   print_newline ()
