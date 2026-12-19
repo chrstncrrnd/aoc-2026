@@ -37,31 +37,28 @@ let parse_operator s =
 
 let part_one operators =
   let unique : (int, unit) Hashtbl.t = Hashtbl.create 2000 in
-  let rec bfs current_val depth =
+  let rec dfs current_val depth =
     Hashtbl.replace unique current_val ();
     if depth < 3 then
-      List.iter (fun op -> bfs (op current_val) (depth + 1)) operators
+      List.iter (fun op -> dfs (op current_val) (depth + 1)) operators
   in
 
-  bfs 0 0;
+  dfs 0 0;
   Hashtbl.fold (fun key _ acc -> key + acc) unique 0
 
 let part_two operators =
   let unique : (int, unit) Hashtbl.t = Hashtbl.create 2000 in
-  let rec bfs current_val =
-    if
-      Int.to_string current_val |> String.length <= 4
-      && not (Hashtbl.mem unique current_val)
-    then (
+  let rec dfs current_val =
+    if current_val <= 10_000 && not (Hashtbl.mem unique current_val) then (
       Hashtbl.replace unique current_val ();
       List.iter
         (fun op ->
           let new_val = op current_val in
-          if new_val <> current_val then bfs new_val)
+          if new_val <> current_val then dfs new_val)
         operators)
   in
 
-  bfs 0;
+  dfs 0;
   Hashtbl.fold (fun key _ acc -> key + acc) unique 0
 
 let () =
