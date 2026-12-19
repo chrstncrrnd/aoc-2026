@@ -71,4 +71,4 @@ let () =
   let p1_res = part_one operators in
   Printf.printf "Part 1 solution: %d\n" p1_res;
   let p2_res = part_two operators in
-  Printf.printf "Part 1 solution: %d\n" p2_res
+  Printf.printf "Part 2 solution: %d\n" p2_res
