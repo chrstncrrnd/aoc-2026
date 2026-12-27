@@ -1,4 +1,4 @@
-#!/usr/bin/env
+#!/usr/bin/env sh
 
 if [[ "$1" == "--help" || "$1" == "" ]]; then
   echo "Advent of Code 2026 New Day Creator!"
