@@ -19,3 +19,10 @@ let read_stdin_lines () =
         match String.trim line with "" -> loop accum | l -> loop (l :: accum))
   in
   loop []
+
+module PairSet = Set.Make (struct
+  type t = int * int
+
+  let compare (a1, b1) (a2, b2) =
+    match Int.compare a1 a2 with 0 -> Int.compare b1 b2 | c -> c
+end)
