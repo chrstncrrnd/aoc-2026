@@ -26,3 +26,7 @@ module PairSet = Set.Make (struct
   let compare (a1, b1) (a2, b2) =
     match Int.compare a1 a2 with 0 -> Int.compare b1 b2 | c -> c
 end)
+
+let pair_of_list = function
+  | [ a; b ] -> (a, b)
+  | _ -> invalid_arg "pair_of_list_exn: expected exactly 2 elements"
