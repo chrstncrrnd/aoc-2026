@@ -1,11 +1,10 @@
 open Aoc_2026.Utils
+open Owl
 
 type instruction =
   | Immediate of int * int
   | Offset of int * int * string
   | Between of string * string
-  (* VecOffset(A,B) === the position of B + vector (A, B), vector (A,B) is the vector connecting A and B*)
-  | VecOffset of string * string
 
 module StringSet = Set.Make (String)
 
@@ -15,7 +14,6 @@ let debug_print_inst = function
   | Immediate (a, b) -> Printf.printf "Immediate (%d, %d)\n" a b
   | Offset (a, b, c) -> Printf.printf "Offset (%d, %d, %s)\n" a b c
   | Between (a, b) -> Printf.printf "Between (%s, %s)\n" a b
-  | VecOffset (a, b) -> Printf.printf "VecOffset (%s, %s)\n" a b
 
 let parse_line line =
   let parse_immediate tokens =
@@ -50,81 +48,103 @@ let parse_line line =
   let tag = List.nth tokens 0 in
   (tag, inst)
 
-let pos_between (a, b) (c, d) = ((a + c) / 2, (b + d) / 2)
-let vector (a, b) (c, d) = (c - a, d - b)
-
-let generate_inverses tag instruction =
-  match instruction with
-  | Immediate (_, _) -> []
-  | Offset (dx, dy, other) -> [ (other, Offset (-dx, -dy, tag)) ]
-  | Between (e, b) -> [ (b, VecOffset (e, tag)); (e, VecOffset (b, tag)) ]
-  | _ -> failwith "Unexpected instruction to invert!"
-
 let find target lines =
-  let state = Hashtbl.create 1000 in
+  let symbols = ref StringSet.empty in
+
+  let instructions = Hashtbl.create 1000 in
   let add_line_to_state line =
     let tag, inst = parse_line line in
-    let to_insert = (tag, inst) :: generate_inverses tag inst in
 
-    List.iter
-      (fun (t, i) ->
-        match Hashtbl.find_opt state t with
-        | Some prev_insts -> Hashtbl.replace state t (i :: prev_insts)
-        | None -> Hashtbl.replace state t [ i ])
-      to_insert
+    let symbols_of = function
+      | Immediate _ -> []
+      | Offset (_, _, s) -> [ s ]
+      | Between (a, b) -> [ a; b ]
+    in
+
+    symbols :=
+      StringSet.add_seq (tag :: symbols_of inst |> List.to_seq) !symbols;
+
+    let prev = Option.value (Hashtbl.find_opt instructions tag) ~default:[] in
+    Hashtbl.replace instructions tag (inst :: prev)
   in
 
   lines
   |> List.filter (fun s -> String.is_empty s |> not)
   |> List.iter add_line_to_state;
 
-  (*
-  Hashtbl.iter
-    (fun tag inst ->
-      Printf.printf "Tag %s has value: " tag;
-      debug_print_inst inst)
-    state;
-  *)
-  let ( let* ) = Option.bind in
-  let rec solver tag closed =
-    if StringSet.mem tag closed then None
-    else
-      let insts =
-        match Hashtbl.find_opt state tag with
-        | Some k -> k
-        | None -> Printf.sprintf "Tag not found: %s" tag |> failwith
-      in
+  (* For a given symbol (e.g. "X" or "SHOVEL") it's index in the equation is given by its index in this list*)
+  let symbols = StringSet.to_list !symbols |> List.sort String.compare in
 
-      let new_closed = StringSet.add tag closed in
-      let solve t = solver t new_closed in
-      let eval = function
-        | Immediate (x, y) -> Some (x, y)
-        | Offset (dx, dy, from) ->
-            let* p = solve from in
-            Some (add_pair p (dx, dy))
-        | Between (a, b) ->
-            let* pa = solve a in
-            let* pb = solve b in
-            Some (pos_between pa pb)
-        | VecOffset (a, b) ->
-            let* pb = solve b in
-            let* pa = solve a in
-            Some (add_pair pb (vector pa pb))
-      in
-      let res = List.find_map eval insts in
-      match res with
-      | None -> None
-      | Some k ->
-          let a, b = k in
-          Hashtbl.replace state tag [ Immediate (a, b) ];
-          Some k
+  (* We end up with a matrix of m x n where m = number of equations * 2, n = number of symbols *)
+  let m =
+    2 * Hashtbl.fold (fun _ insts acc -> acc + List.length insts) instructions 0
   in
-  let a, b = solver target StringSet.empty |> Option.get in
+  let n = List.length symbols in
 
-  Printf.sprintf "%d,%d" a b
+  let arr = Array.init (m * n) (fun _ -> 0.) in
+  let row = ref 0 in
+  let b_arr = Array.init m (fun _ -> 0.) in
+
+  let insert_inst_eq tag inst =
+    (* This should not fail *)
+    let tag_ind = Option.get (List.find_index (fun s -> s = tag) symbols) in
+
+    let apply_immediate (a, b) =
+      Array.set arr ((!row * 2 * n) + tag_ind) 1.;
+      Array.set arr ((((!row * 2) + 1) * n) + tag_ind) 1.;
+      Array.set b_arr (!row * 2) (float_of_int a);
+      Array.set b_arr ((!row * 2) + 1) (float_of_int b)
+    in
+
+    let apply_offset (dx, dy, other) =
+      let other_ind =
+        Option.get (List.find_index (fun s -> s = other) symbols)
+      in
+      Array.set arr ((!row * 2 * n) + tag_ind) 1.;
+      Array.set arr ((!row * 2 * n) + other_ind) (-1.);
+
+      Array.set arr ((((!row * 2) + 1) * n) + tag_ind) 1.;
+      Array.set arr ((((!row * 2) + 1) * n) + other_ind) (-1.);
+
+      Array.set b_arr (!row * 2) (float_of_int dx);
+      Array.set b_arr ((!row * 2) + 1) (float_of_int dy)
+    in
+    let apply_between (a, b) =
+      let a_ind = Option.get (List.find_index (fun s -> s = a) symbols) in
+      let b_ind = Option.get (List.find_index (fun s -> s = b) symbols) in
+      Array.set arr ((!row * 2 * n) + tag_ind) 2.;
+      Array.set arr ((!row * 2 * n) + a_ind) (-1.);
+      Array.set arr ((!row * 2 * n) + b_ind) (-1.);
+
+      Array.set arr ((((!row * 2) + 1) * n) + tag_ind) 2.;
+      Array.set arr ((((!row * 2) + 1) * n) + a_ind) (-1.);
+      Array.set arr ((((!row * 2) + 1) * n) + b_ind) (-1.)
+    in
+
+    let apply_eq = function
+      | Immediate (a, b) -> apply_immediate (a, b)
+      | Offset (dx, dy, other) -> apply_offset (dx, dy, other)
+      | Between (a, b) -> apply_between (a, b)
+    in
+    List.iter
+      (fun i ->
+        apply_eq i;
+        row := !row + 1)
+      inst
+  in
+
+  Hashtbl.iter insert_inst_eq instructions;
+
+  let a = Mat.of_array arr m n |> Mat.get_slice [ [ 0; -1; 2 ]; [] ] in
+  let b = Mat.of_array b_arr (m / 2) 2 in
+  let x = Mat.dot (Linalg.D.pinv a) b in
+  let target_ind = Option.get (List.find_index (fun s -> s = target) symbols) in
+  let coord col = Mat.get x target_ind col |> Float.round |> int_of_float in
+
+  Printf.sprintf "%d,%d" (coord 0) (coord 1)
 
 let part_one lines = find "SHOVEL" lines
-let part_two lines = find "CFBNGG" lines
+let part_two lines = find "X" lines
 
 let () =
   let lines = read_stdin_lines () in
