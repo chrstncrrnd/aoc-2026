@@ -4,7 +4,8 @@ type instruction =
   | Immediate of int * int
   | Offset of int * int * string
   | Between of string * string
-  | Equiv of string
+  (* VecOffset(A,B) === the position of B + vector (A, B), vector (A,B) is the vector connecting A and B*)
+  | VecOffset of string * string
 
 module StringSet = Set.Make (String)
 
@@ -21,8 +22,8 @@ let add_pair (a, b) (c, d) = (a + c, b + d)
 let debug_print_inst = function
   | Immediate (a, b) -> Printf.printf "Immediate (%d, %d)\n" a b
   | Offset (a, b, c) -> Printf.printf "Offset (%d, %d, %s)\n" a b c
-  | Between (a, b) -> Printf.printf "Offset (%s, %s)\n" a b
-  | Equiv a -> Printf.printf "Equiv (%s)\n" a
+  | Between (a, b) -> Printf.printf "Between (%s, %s)\n" a b
+  | VecOffset (a, b) -> Printf.printf "VecOffset (%s, %s)\n" a b
 
 let parse_line line =
   let parse_immediate tokens =
@@ -58,14 +59,27 @@ let parse_line line =
   (tag, inst)
 
 let pos_between (a, b) (c, d) = ((a + c) / 2, (b + d) / 2)
+let vector (a, b) (c, d) = (c - a, d - b)
+
+let genearte_inverses tag instruction =
+  match instruction with
+  | Immediate (_, _) -> []
+  | Offset (dx, dy, other) -> [ (other, Offset (dx, dy, tag)) ]
+  | Between (e, b) -> [ (b, VecOffset (e, tag)); (e, VecOffset (b, tag)) ]
+  | _ -> failwith "Unexpected instruction to invert!"
 
 let find target lines =
   let state = Hashtbl.create 1000 in
   let add_line_to_state line =
     let tag, inst = parse_line line in
-    match Hashtbl.find_opt state tag with
-    | Some prev_insts -> Hashtbl.replace state tag (inst :: prev_insts)
-    | None -> Hashtbl.replace state tag [ inst ]
+    let to_insert = (tag, inst) :: genearte_inverses tag inst in
+
+    List.iter
+      (fun (t, i) ->
+        match Hashtbl.find_opt state t with
+        | Some prev_insts -> Hashtbl.replace state t (i :: prev_insts)
+        | None -> Hashtbl.replace state t [ i ])
+      to_insert
   in
 
   lines
@@ -79,36 +93,41 @@ let find target lines =
       debug_print_inst inst)
     state;
   *)
-  let rec sat tag closed =
-    let insts =
-      match Hashtbl.find_opt state tag with
-      | Some k -> k
-      | None -> Printf.sprintf "Tag not found: |%s|" tag |> failwith
-    in
-    let string_set_pass = StringSet.add tag closed in
-    let res =
-      List.find_map
-        (fun inst ->
-          if StringSet.mem tag closed then None
-          else
-            Some
-              (match inst with
-              | Immediate (a, b) -> (a, b)
-              | Offset (dx, dy, from) ->
-                  add_pair (sat from string_set_pass) (dx, dy)
-              | Between (a, b) ->
-                  pos_between (sat a string_set_pass) (sat b string_set_pass)
-              | Equiv other -> sat other string_set_pass))
-        insts
-    in
-    match res with
-    | None -> failwith (Printf.sprintf "Res was none for tag: %s" tag)
-    | Some k ->
-        let a, b = k in
-        Hashtbl.replace state tag [ Immediate (a, b) ];
-        k
+  let ( let* ) = Option.bind in
+  let rec solver tag closed =
+    if StringSet.mem tag closed then None
+    else
+      let insts =
+        match Hashtbl.find_opt state tag with
+        | Some k -> k
+        | None -> Printf.sprintf "Tag not found: %s" tag |> failwith
+      in
+
+      let new_closed = StringSet.add tag closed in
+      let solve t = solver t new_closed in
+      let eval = function
+        | Immediate (x, y) -> Some (x, y)
+        | Offset (dx, dy, from) ->
+            let* p = solve from in
+            Some (add_pair p (dx, dy))
+        | Between (a, b) ->
+            let* pa = solve a in
+            let* pb = solve b in
+            Some (pos_between pa pb)
+        | VecOffset (a, b) ->
+            let* pb = solve b in
+            let* pa = solve a in
+            Some (add_pair pb (vector pa pb))
+      in
+      let res = List.find_map eval insts in
+      match res with
+      | None -> failwith (Printf.sprintf "Res was none for tag: %s" tag)
+      | Some k ->
+          let a, b = k in
+          Hashtbl.replace state tag [ Immediate (a, b) ];
+          Some k
   in
-  let a, b = sat target StringSet.empty in
+  let a, b = solver target StringSet.empty |> Option.get in
 
   Printf.sprintf "%d,%d" a b
 
