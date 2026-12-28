@@ -9,14 +9,6 @@ type instruction =
 
 module StringSet = Set.Make (String)
 
-(* Idea from yesterday:
-
-These two rules:
-- BH is between CFBNGG and QDFJQ
-- BH is between X and QDFJQ
-can generate into: CFBNGG = X
-  *)
-
 let add_pair (a, b) (c, d) = (a + c, b + d)
 
 let debug_print_inst = function
@@ -61,10 +53,10 @@ let parse_line line =
 let pos_between (a, b) (c, d) = ((a + c) / 2, (b + d) / 2)
 let vector (a, b) (c, d) = (c - a, d - b)
 
-let genearte_inverses tag instruction =
+let generate_inverses tag instruction =
   match instruction with
   | Immediate (_, _) -> []
-  | Offset (dx, dy, other) -> [ (other, Offset (dx, dy, tag)) ]
+  | Offset (dx, dy, other) -> [ (other, Offset (-dx, -dy, tag)) ]
   | Between (e, b) -> [ (b, VecOffset (e, tag)); (e, VecOffset (b, tag)) ]
   | _ -> failwith "Unexpected instruction to invert!"
 
@@ -72,7 +64,7 @@ let find target lines =
   let state = Hashtbl.create 1000 in
   let add_line_to_state line =
     let tag, inst = parse_line line in
-    let to_insert = (tag, inst) :: genearte_inverses tag inst in
+    let to_insert = (tag, inst) :: generate_inverses tag inst in
 
     List.iter
       (fun (t, i) ->
@@ -121,7 +113,7 @@ let find target lines =
       in
       let res = List.find_map eval insts in
       match res with
-      | None -> failwith (Printf.sprintf "Res was none for tag: %s" tag)
+      | None -> None
       | Some k ->
           let a, b = k in
           Hashtbl.replace state tag [ Immediate (a, b) ];
@@ -132,7 +124,7 @@ let find target lines =
   Printf.sprintf "%d,%d" a b
 
 let part_one lines = find "SHOVEL" lines
-let part_two lines = find "X" lines
+let part_two lines = find "CFBNGG" lines
 
 let () =
   let lines = read_stdin_lines () in
